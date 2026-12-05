@@ -4,21 +4,21 @@ public partial class LaserShot : CharacterBody3D
 {
     private const float ImpactDamage = 25.0f;
     private const int MaxImpactsPerFrame = 8;
+    private const float DespawnRollIntervalSeconds = 1.0f;
+    private const float DespawnChance = 0.4f;
+    private const float DespawnGracePeriodSeconds = 15.0f;
 
     [Export]
     public float SpeedUnitsPerSecond { get; set; } = 260.0f;
 
-    [Export]
-    public float LifetimeSeconds { get; set; } = 1.6f;
-
     public Vector3 Direction { get; set; } = -Vector3.Forward;
 
     private MeshInstance3D _mesh = default!;
-    private float _timeRemaining;
+    private float _ageSeconds;
+    private float _nextDespawnCheckSeconds = DespawnGracePeriodSeconds + DespawnRollIntervalSeconds;
 
     public override void _Ready()
     {
-        _timeRemaining = LifetimeSeconds;
         CollisionLayer = 0;
         CollisionMask = 3;
 
@@ -73,8 +73,18 @@ public partial class LaserShot : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
-        float travelTime = Mathf.Min(dt, _timeRemaining);
-        Vector3 movement = Direction * SpeedUnitsPerSecond * travelTime;
+        _ageSeconds += dt;
+        while (_ageSeconds >= _nextDespawnCheckSeconds)
+        {
+            _nextDespawnCheckSeconds += DespawnRollIntervalSeconds;
+            if (GD.Randf() < DespawnChance)
+            {
+                QueueFree();
+                return;
+            }
+        }
+
+        Vector3 movement = Direction * SpeedUnitsPerSecond * dt;
 
         for (int impact = 0; impact < MaxImpactsPerFrame && movement.LengthSquared() > 0.000001f; impact++)
         {
@@ -99,24 +109,12 @@ public partial class LaserShot : CharacterBody3D
                 return;
             }
 
-            if (collider is not StaticBody3D || GD.Randf() < 0.2f)
-            {
-                QueueFree();
-                return;
-            }
-
             Vector3 normal = collision.GetNormal();
             Vector3 horizontalNormal = new Vector3(normal.X, 0.0f, normal.Z);
             Direction = horizontalNormal.IsZeroApprox()
                 ? -Direction
                 : Direction.Bounce(horizontalNormal.Normalized()).Normalized();
             movement = Direction * collision.GetRemainder().Length();
-        }
-
-        _timeRemaining -= dt;
-        if (_timeRemaining <= 0.0f)
-        {
-            QueueFree();
         }
     }
 }
