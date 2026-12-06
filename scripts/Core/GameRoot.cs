@@ -17,7 +17,7 @@ public partial class GameRoot : Node3D
 
     private Node3D _world = default!;
     private PlayerHoverBikeController _player = default!;
-    private CombatLoadoutController _combat = default!;
+    private readonly List<PlayerHoverBikeController> _players = new();
     private readonly List<AIDummyController> _dummies = new();
     private float _matchTimeRemaining = MatchLengthSeconds;
     private int _kills;
@@ -33,10 +33,6 @@ public partial class GameRoot : Node3D
 
         _world = GetNode<Node3D>("World");
         _player = GetNode<PlayerHoverBikeController>("World/Player1");
-        _combat = GetNode<CombatLoadoutController>("World/Player1/Combat");
-
-        _combat.MissileFired += OnMissileFired;
-        _player.PlayerDestroyed += OnPlayerDestroyed;
 
         RemoveLegacySphereNodes();
         BuildGroundPlane();
@@ -45,6 +41,117 @@ public partial class GameRoot : Node3D
         SpawnGroundRocks();
 
         SpawnAIDummies();
+        GetNode<HudController>("HUD").Hide();
+        ShowPlayerMenu();
+        GetTree().Paused = true;
+    }
+
+    private void ShowPlayerMenu()
+    {
+        var menu = new CanvasLayer { Name = "PlayerMenu", Layer = 10, ProcessMode = ProcessModeEnum.WhenPaused };
+        AddChild(menu);
+        var background = new ColorRect { Color = new Color(0.06f, 0.08f, 0.12f) };
+        menu.AddChild(background);
+        background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        var center = new CenterContainer();
+        background.AddChild(center);
+        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        var choices = new VBoxContainer { CustomMinimumSize = new Vector2(320.0f, 0.0f) };
+        center.AddChild(choices);
+        choices.AddChild(new Label
+        {
+            Text = "Choose one player or both for split-screen",
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        var player1 = new Button { Text = "player 1", ToggleMode = true };
+        var player2 = new Button { Text = "player 2", ToggleMode = true };
+        var start = new Button { Text = "Start", Disabled = true };
+        choices.AddChild(player1);
+        choices.AddChild(player2);
+        choices.AddChild(start);
+        player1.Toggled += _ => start.Disabled = !player1.ButtonPressed && !player2.ButtonPressed;
+        player2.Toggled += _ => start.Disabled = !player1.ButtonPressed && !player2.ButtonPressed;
+        start.Pressed += () =>
+        {
+            StartGame(player1.ButtonPressed, player2.ButtonPressed);
+            menu.QueueFree();
+        };
+        player1.GrabFocus();
+    }
+
+    private void StartGame(bool player1Selected, bool player2Selected)
+    {
+        bool splitScreen = player1Selected && player2Selected;
+        _player.PlayerNumber = player1Selected ? 1 : 2;
+        _player.AllowMousePrimaryFire = !splitScreen;
+        RegisterPlayer(_player);
+        var hud = GetNode<HudController>("HUD");
+        hud.Configure(this, _player);
+        hud.Show();
+
+        if (splitScreen)
+        {
+            var player2 = (PlayerHoverBikeController)_player.Duplicate((int)(DuplicateFlags.Groups | DuplicateFlags.Scripts));
+            player2.Name = "Player2";
+            player2.PlayerNumber = 2;
+            player2.Position = new Vector3(8.0f, PlayerSpawnHeight, 0.0f);
+            _world.AddChild(player2);
+            RegisterPlayer(player2);
+
+            var screen = new HBoxContainer { Name = "SplitScreen", MouseFilter = Control.MouseFilterEnum.Ignore };
+            AddChild(screen);
+            screen.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            AddPlayerView(screen, _player, hud);
+            var player2Hud = new HudController();
+            player2Hud.AddChild(new Label { Name = "DebugLabel" });
+            AddPlayerView(screen, player2, player2Hud);
+            GetViewport().Disable3D = true;
+        }
+
+        GetTree().Paused = false;
+    }
+
+    private void RegisterPlayer(PlayerHoverBikeController player)
+    {
+        _players.Add(player);
+        player.PlayerDestroyed += () => OnPlayerDestroyed(player);
+        player.GetNode<CombatLoadoutController>("Combat").MissileFired +=
+            (remaining, damage, radius) => OnMissileFired(player, damage, radius);
+    }
+
+    private void AddPlayerView(HBoxContainer screen, PlayerHoverBikeController player, HudController hud)
+    {
+        var container = new SubViewportContainer
+        {
+            Stretch = true,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        screen.AddChild(container);
+        var viewport = new SubViewport
+        {
+            World3D = GetWorld3D(),
+            Size = new Vector2I(640, 720),
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            GuiDisableInput = true
+        };
+        container.AddChild(viewport);
+        Camera3D source = player.GetNode<Camera3D>("HeadPivot/Camera3D");
+        var camera = (Camera3D)source.Duplicate((int)(DuplicateFlags.Groups | DuplicateFlags.Scripts));
+        viewport.AddChild(camera);
+        camera.GlobalTransform = source.GlobalTransform;
+        camera.Current = true;
+        source.AddChild(new RemoteTransform3D { RemotePath = camera.GetPath(), UpdateScale = false });
+        if (hud.IsInsideTree())
+        {
+            hud.Reparent(viewport);
+        }
+        else
+        {
+            viewport.AddChild(hud);
+        }
+        hud.Configure(this, player);
     }
 
     public override void _Process(double delta)
@@ -52,9 +159,12 @@ public partial class GameRoot : Node3D
         float dt = (float)delta;
         _matchTimeRemaining = Mathf.Max(0.0f, _matchTimeRemaining - dt);
 
-        if (_player.IsAlive)
+        foreach (PlayerHoverBikeController player in _players)
         {
-            ApplyAIDummyPressure(dt);
+            if (player.IsAlive)
+            {
+                ApplyAIDummyPressure(player, dt);
+            }
         }
     }
 
@@ -289,7 +399,7 @@ public partial class GameRoot : Node3D
         }
     }
 
-    private void ApplyAIDummyPressure(float dt)
+    private void ApplyAIDummyPressure(PlayerHoverBikeController player, float dt)
     {
         float damageThisFrame = 0.0f;
 
@@ -300,7 +410,7 @@ public partial class GameRoot : Node3D
                 continue;
             }
 
-            float distance = dummy.GlobalPosition.DistanceTo(_player.GlobalPosition);
+            float distance = dummy.GlobalPosition.DistanceTo(player.GlobalPosition);
             if (distance <= AIDummyAttackRange)
             {
                 damageThisFrame += AIDummyDps * dt;
@@ -309,13 +419,13 @@ public partial class GameRoot : Node3D
 
         if (damageThisFrame > 0.0f)
         {
-            _player.ApplyDamage(damageThisFrame);
+            player.ApplyDamage(damageThisFrame);
         }
     }
 
-    private void OnMissileFired(int remainingMissiles, float damage, float blastRadius)
+    private void OnMissileFired(PlayerHoverBikeController player, float damage, float blastRadius)
     {
-        AIDummyController? centerTarget = FindBestTarget(220.0f, 0.90f);
+        AIDummyController? centerTarget = FindBestTarget(player, 220.0f, 0.90f);
         if (centerTarget == null)
         {
             return;
@@ -338,10 +448,10 @@ public partial class GameRoot : Node3D
         }
     }
 
-    private AIDummyController? FindBestTarget(float maxRange, float minDot)
+    private AIDummyController? FindBestTarget(PlayerHoverBikeController player, float maxRange, float minDot)
     {
-        Vector3 origin = _player.ViewOrigin;
-        Vector3 viewForward = _player.ViewForward;
+        Vector3 origin = player.ViewOrigin;
+        Vector3 viewForward = player.ViewForward;
 
         AIDummyController? best = null;
         float bestDistance = float.MaxValue;
@@ -395,10 +505,10 @@ public partial class GameRoot : Node3D
         dummy.Revive();
     }
 
-    private void OnPlayerDestroyed()
+    private void OnPlayerDestroyed(PlayerHoverBikeController player)
     {
         _deaths += 1;
-        _player.RespawnAt(new Vector3(0.0f, PlayerSpawnHeight, 0.0f));
+        player.RespawnAt(new Vector3(player == _player ? 0.0f : 8.0f, PlayerSpawnHeight, 0.0f));
     }
 
     private void EnsureInputActions()
@@ -411,6 +521,8 @@ public partial class GameRoot : Node3D
         EnsureActionWithPhysicalKey("fire_missile", Key.Space);
         EnsureActionWithPhysicalKey("fire_primary", Key.Q);
         EnsureActionWithMouseButton("fire_primary", MouseButton.Left);
+        EnsureActionWithPhysicalKey("player1_fire_primary", Key.Q);
+        EnsureActionWithMouseButton("player2_fire_primary", MouseButton.Xbutton2);
     }
 
     private static void EnsureActionWithPhysicalKey(string action, Key key)

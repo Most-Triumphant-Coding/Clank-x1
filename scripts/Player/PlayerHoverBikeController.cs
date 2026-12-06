@@ -39,6 +39,8 @@ public partial class PlayerHoverBikeController : CharacterBody3D
     public float Health { get; private set; } = 200.0f;
     public float CurrentSpeed => _forwardSpeed;
     public bool IsAlive { get; private set; } = true;
+    public int PlayerNumber { get; set; } = 1;
+    public bool AllowMousePrimaryFire { get; set; } = true;
     public Vector3 ViewOrigin => _camera?.GlobalPosition ?? GlobalPosition;
     public Vector3 ViewForward => -(_camera?.GlobalTransform.Basis.Z ?? GlobalTransform.Basis.Z);
 
@@ -90,8 +92,14 @@ public partial class PlayerHoverBikeController : CharacterBody3D
         HandleCombatInput();
     }
 
-    private static float GetTurnInput()
+    private float GetTurnInput()
     {
+        if (PlayerNumber == 2)
+        {
+            return (Input.IsMouseButtonPressed(MouseButton.Left) ? 1.0f : 0.0f)
+                - (Input.IsMouseButtonPressed(MouseButton.Right) ? 1.0f : 0.0f);
+        }
+
         float actionTurn = Input.GetActionStrength("turn_left") - Input.GetActionStrength("turn_right");
 
         float keyTurn = 0.0f;
@@ -141,7 +149,7 @@ public partial class PlayerHoverBikeController : CharacterBody3D
 
     private void UpdateSpeeds(float dt)
     {
-        if (Input.IsPhysicalKeyPressed(Key.S))
+        if (PlayerNumber == 1 && Input.IsPhysicalKeyPressed(Key.S))
         {
             _forwardSpeed = Mathf.Max(0.0f, _forwardSpeed - (BrakeDecelerationUnitsPerSecondSquared * dt));
             return;
@@ -241,7 +249,10 @@ public partial class PlayerHoverBikeController : CharacterBody3D
 
     private void HandleCombatInput()
     {
-        if (Input.IsActionJustPressed(FirePrimaryAction))
+        string primaryAction = PlayerNumber == 2
+            ? "player2_fire_primary"
+            : AllowMousePrimaryFire ? FirePrimaryAction : "player1_fire_primary";
+        if (Input.IsActionJustPressed(primaryAction))
         {
             if (_combat.TryFirePrimary())
             {
@@ -249,7 +260,7 @@ public partial class PlayerHoverBikeController : CharacterBody3D
             }
         }
 
-        if (Input.IsActionJustPressed(FireMissileAction))
+        if (PlayerNumber == 1 && Input.IsActionJustPressed(FireMissileAction))
         {
             _combat.TryFireMissile();
         }

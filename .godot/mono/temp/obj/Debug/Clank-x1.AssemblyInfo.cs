@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Clank-x1")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9528eef9ed94c975560b0db61eded2c2ea1b605b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+eb0e7d6465c66038626270d4cd640d5a6c415e75")]
 [assembly: System.Reflection.AssemblyProductAttribute("Clank-x1")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Clank-x1")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

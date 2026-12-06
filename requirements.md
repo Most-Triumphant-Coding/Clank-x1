@@ -21,6 +21,13 @@ Build a fast-paced third-person combat game where players ride hover bikes acros
   - Bike moves forward continuously at base speed.
   - Hold `S` to brake/decelerate.
   - Use `A` and `D` to steer/turn left and right.
+- Startup menu has toggle buttons named `player 1` and `player 2`, plus `Start`.
+  - Select either player for single-player, or both for side-by-side split-screen in the same arena.
+  - Gameplay and the match timer remain paused until Start is pressed.
+  - Player 1 uses the normal keyboard controls. `Q` fires; left-click also fires in Player 1 single-player only.
+  - Player 2 holds left-click to steer left and right-click to steer right; the forward side mouse button (`Xbutton2`) fires.
+  - Keyboard braking and missiles belong to Player 1; Player 2 moves continuously.
+  - Each split-screen view has its own camera, health and ammo display; the match timer and kill/death totals are shared.
 - Optional/extended actions for later phases:
   - Boost
   - Drift or slide handling mode

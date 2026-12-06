@@ -15,6 +15,20 @@ public partial class HudController : CanvasLayer
         _combat = _player?.GetNodeOrNull<CombatLoadoutController>("Combat");
     }
 
+    public void Configure(GameRoot gameRoot, PlayerHoverBikeController player)
+    {
+        _gameRoot = gameRoot;
+        _player = player;
+        _combat = player.GetNode<CombatLoadoutController>("Combat");
+        _debugLabel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+        _debugLabel.OffsetLeft = 12.0f;
+        _debugLabel.OffsetTop = 12.0f;
+        _debugLabel.OffsetRight = -12.0f;
+        _debugLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _debugLabel.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _debugLabel.AddThemeFontSizeOverride("font_size", 18);
+    }
+
     public override void _Process(double delta)
     {
         if (_player == null || _combat == null)
@@ -29,11 +43,15 @@ public partial class HudController : CanvasLayer
         int deaths = _gameRoot?.Deaths ?? 0;
 
         _debugLabel.Text =
-            "Clank-x1 MVP Prototype\n"
+            $"Clank-x1 MVP Prototype - Player {_player.PlayerNumber}\n"
             + $"Match Time: {minutes:00}:{seconds:00}   Kills: {kills}   Deaths: {deaths}\n"
             + $"Speed: {_player.CurrentSpeed:0.0} m/s\n"
             + $"Health: {_player.Health:0}\n"
             + $"Primary Ammo: {_combat.PrimaryAmmo}   Missiles: {_combat.MissileAmmo}\n"
-            + "Controls: Auto-forward at 10 units/s, hold S to slow by 5 units/s each second, A rotate left at 5 deg/s, D rotate right at 5 deg/s, LMB fire, Space missile";
+            + (_player.PlayerNumber == 2
+                ? "Controls: Auto-forward, LMB turn left, RMB turn right, forward side button fire"
+                : "Controls: Auto-forward, S brake, A/D steer, Q fire"
+                    + (_player.AllowMousePrimaryFire ? " (or LMB)" : "")
+                    + ", Space missile");
     }
 }
